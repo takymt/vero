@@ -17,6 +17,46 @@ Illustrative file, not imported by the root hub.
 -- !benchmark @start global_aux
 -- !benchmark @end global_aux
 
+def updateBalance
+    (id : AccountId)
+    (update : Balance -> Balance)
+    (a : Account) : Account :=
+  if a.id == id then
+    ⟨a.id, update a.balance⟩
+  else
+    a
+
+theorem updateBalance_preserves_id
+    (id : AccountId)
+    (update : Balance → Balance)
+    (a : Account) :
+    (updateBalance id update a).id = a.id := by
+  simp [updateBalance]
+  split <;> rfl
+
+-- 更新前のLedgerから対象口座accountを取得できたなら、
+-- 更新後のLedgerからは更新後のaccountを取得できる。
+
+theorem find_account_after_update
+    (id : AccountId)
+    (update : Balance → Balance)
+    (ledger : Ledger)
+    (account : Account)
+    (hFind :
+      ledger.find? (fun a => a.id == id) = some account) :
+    (ledger.map (updateBalance id update)).find?
+      (fun a => a.id == id) =
+      some (updateBalance id update account) := by
+  rw [List.find?_map]
+
+  have hPredicate :
+      (fun a => a.id == id) ∘ updateBalance id update =
+      (fun a => a.id == id) := by
+    funext x
+    simp [updateBalance_preserves_id]
+
+  simp [hPredicate, hFind]
+
 -- ── spec_deposit_increases ───────────────────────────────────
 
 -- !benchmark @start proof_aux def=prove_deposit_increases
@@ -34,11 +74,8 @@ theorem prove_deposit_increases : spec_deposit_increases canonical := by
   have hMatch : account.id = id := by
     simpa using List.find?_some hFind
 
-  let f := fun a : Account => if a.id == id then ⟨a.id, a.balance + amount⟩ else a
-  let g := fun a : Account => a.id == id
-  have hPredicate : g ∘ f = g := by
-    funext x
-    by_cases hx : x.id = id <;> simp [hx, f, g]
+  let update := (fun b => b + amount)
+  let f := updateBalance id update
 
   refine ⟨ledger.map f, ?_, ?_⟩
   · constructor
@@ -46,11 +83,10 @@ theorem prove_deposit_increases : spec_deposit_increases canonical := by
       constructor
       · exact List.mem_of_find?_eq_some hFind
       · exact hMatch
-    · simp [f]
+    · simp [f, update, updateBalance]
   · refine ⟨f account, ?_, ?_⟩
-    · rw [List.find?_map, hPredicate, hFind]
-      rfl
-    · simp [f, hMatch, hBalance]
+    · exact find_account_after_update id update ledger account hFind
+    · simp [f, update, updateBalance, hMatch, hBalance]
 
 -- !benchmark @end proof def=prove_deposit_increases
 
@@ -79,18 +115,14 @@ theorem prove_withdraw_decreases : spec_withdraw_decreases canonical := by
   have hMatch : account.id = id := by
     simpa using List.find?_some hFind
 
-  let f := fun a : Account => if a.id == id then ⟨a.id, a.balance - amount⟩ else a
-  let g := fun a : Account => a.id == id
-  have hPredicate : g ∘ f = g := by
-    funext x
-    by_cases hx : x.id = id <;> simp [hx, f, g]
+  let update := (fun b => b - amount)
+  let f := updateBalance id update
 
   refine ⟨ledger.map f, ?_, ?_⟩
-  · simp [f, hFind, hBalance, hEnough]
+  · simp [f, update, updateBalance, hFind, hBalance, hEnough]
   · refine ⟨f account, ?_, ?_⟩
-    · rw [List.find?_map, hPredicate, hFind]
-      rfl
-    · simp [f, hMatch, hBalance]
+    · exact find_account_after_update id update ledger account hFind
+    · simp [f, update, updateBalance, hMatch, hBalance]
 -- !benchmark @end proof def=prove_withdraw_decreases
 
 -- !benchmark @start proof_aux def=disprove_withdraw_decreases
