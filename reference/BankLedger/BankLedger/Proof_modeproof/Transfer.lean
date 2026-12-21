@@ -32,7 +32,25 @@ theorem prove_transfer_preserves_total : spec_transfer_preserves_total canonical
 
 theorem disprove_transfer_preserves_total : ¬ spec_transfer_preserves_total canonical := by
 -- !benchmark @start proof def=disprove_transfer_preserves_total kind=disprove target=spec_transfer_preserves_total
-  sorry
+  intro hSpec
+  unfold spec_transfer_preserves_total at hSpec
+
+  let before : Ledger := [⟨1, 100⟩, ⟨1, 100⟩, ⟨2, 0⟩]
+  let after : Ledger := [⟨1, 90⟩, ⟨1, 90⟩, ⟨2, 10⟩]
+
+  have hTransfer :
+      canonical.bankLedger.transfer 1 2 10 before = some after := by
+    simp [canonical]
+    rfl
+
+  have hTotal :
+      canonical.bankLedger.totalAssets after =
+        canonical.bankLedger.totalAssets before := by
+    exact (hSpec 1 2 10 before after) hTransfer
+
+  change 190 = 200 at hTotal
+  simp at hTotal
+
 -- !benchmark @end proof def=disprove_transfer_preserves_total
 
 -- ── spec_transfer_updates_both ───────────────────────────────
