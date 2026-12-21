@@ -24,7 +24,41 @@ Illustrative file, not imported by the root hub.
 
 theorem prove_deposit_increases : spec_deposit_increases canonical := by
 -- !benchmark @start proof def=prove_deposit_increases kind=prove target=spec_deposit_increases
-  sorry
+
+  unfold spec_deposit_increases
+  intro id amount ledger balance hBalance
+  simp [canonical, Bank.getBalance, Bank.deposit]
+  simp [canonical, Bank.getBalance] at hBalance
+
+  obtain ⟨account, hFind, hBalance⟩ := hBalance
+  have hMatch : account.id = id := by
+    simpa using List.find?_some hFind
+
+  let ledger' :=
+    (ledger.map fun a => if a.id == id then ⟨a.id, a.balance + amount⟩ else a)
+
+  apply Exists.intro ledger'
+  constructor
+  · constructor
+    · apply Exists.intro account
+      constructor
+      · exact List.mem_of_find?_eq_some hFind
+      · exact hMatch
+    · simp [ledger']
+  · apply Exists.intro ⟨account.id, (balance + amount)⟩
+    constructor
+    · simp only [ledger', List.find?_map]
+      let f := fun a : Account => if (a.id == id) = true then { id := a.id, balance := a.balance + amount } else a
+      let g := fun a : Account => a.id == id
+      change Option.map f (List.find? (g ∘ f) ledger) = some ⟨account.id, balance + amount⟩
+      change List.find? g ledger = some account at hFind
+      have hPredicate : g ∘ f = g := by
+        funext x
+        by_cases hx : x.id = id <;> simp [hx, f, g]
+      rw [hPredicate, hFind]
+      simp [Option.map, f, hMatch, hBalance]
+    · rfl
+
 -- !benchmark @end proof def=prove_deposit_increases
 
 -- !benchmark @start proof_aux def=disprove_deposit_increases
