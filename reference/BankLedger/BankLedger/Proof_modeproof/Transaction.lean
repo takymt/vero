@@ -34,30 +34,23 @@ theorem prove_deposit_increases : spec_deposit_increases canonical := by
   have hMatch : account.id = id := by
     simpa using List.find?_some hFind
 
-  let ledger' :=
-    (ledger.map fun a => if a.id == id then ⟨a.id, a.balance + amount⟩ else a)
+  let f := fun a : Account => if a.id == id then ⟨a.id, a.balance + amount⟩ else a
+  let g := fun a : Account => a.id == id
+  have hPredicate : g ∘ f = g := by
+    funext x
+    by_cases hx : x.id = id <;> simp [hx, f, g]
 
-  apply Exists.intro ledger'
-  constructor
+  refine ⟨ledger.map f, ?_, ?_⟩
   · constructor
     · apply Exists.intro account
       constructor
       · exact List.mem_of_find?_eq_some hFind
       · exact hMatch
-    · simp [ledger']
-  · apply Exists.intro ⟨account.id, (balance + amount)⟩
-    constructor
-    · simp only [ledger', List.find?_map]
-      let f := fun a : Account => if (a.id == id) = true then { id := a.id, balance := a.balance + amount } else a
-      let g := fun a : Account => a.id == id
-      change Option.map f (List.find? (g ∘ f) ledger) = some ⟨account.id, balance + amount⟩
-      change List.find? g ledger = some account at hFind
-      have hPredicate : g ∘ f = g := by
-        funext x
-        by_cases hx : x.id = id <;> simp [hx, f, g]
-      rw [hPredicate, hFind]
-      simp [Option.map, f, hMatch, hBalance]
-    · rfl
+    · simp [f]
+  · refine ⟨f account, ?_, ?_⟩
+    · rw [List.find?_map, hPredicate, hFind]
+      rfl
+    · simp [f, hMatch, hBalance]
 
 -- !benchmark @end proof def=prove_deposit_increases
 
