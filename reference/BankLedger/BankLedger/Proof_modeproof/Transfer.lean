@@ -26,6 +26,33 @@ def updateBalance
   else
     a
 
+theorem updateBalance_preserves_id
+    (id : AccountId)
+    (update : Balance → Balance)
+    (a : Account) :
+    (updateBalance id update a).id = a.id := by
+  simp [updateBalance]
+  split <;> rfl
+
+theorem find_account_after_map
+    (f : Account → Account)
+    (hId : ∀ a : Account, (f a).id = a.id)
+    (id : AccountId)
+    (ledger : Ledger)
+    (account : Account)
+    (hFind :
+      ledger.find? (fun a => a.id == id) = some account) :
+    (ledger.map f).find? (fun a => a.id == id) =
+      some (f account) := by
+
+  have hPredicate :
+      (fun a => a.id == id) ∘ f =
+      (fun a => a.id == id) := by
+    funext x
+    simp only [Function.comp_apply, hId]
+
+  rw [List.find?_map, hPredicate, hFind] <;> rfl
+
 -- ── spec_transfer_preserves_total ────────────────────────────
 
 -- !benchmark @start proof_aux def=prove_transfer_preserves_total
@@ -79,9 +106,16 @@ theorem prove_transfer_updates_both : spec_transfer_updates_both canonical := by
 
   let debit := updateBalance src (fun b => b - amount)
   let credit := updateBalance dst (fun b => b + amount)
+  let f := credit ∘ debit
 
   obtain ⟨srcAccount, hFindSrc, hSrcBalance⟩ := hSrcBalance
   obtain ⟨dstAccount, hFindDst, hDstBalance⟩ := hDstBalance
+
+  have hSrcId : srcAccount.id = src := by
+    simpa using List.find?_some hFindSrc
+
+  have hDstId : dstAccount.id = dst := by
+    simpa using List.find?_some hFindDst
 
   have hWithdraw :
       Bank.withdraw src amount ledger =
@@ -92,49 +126,21 @@ theorem prove_transfer_updates_both : spec_transfer_updates_both canonical := by
 
   simp [hWithdraw, Bank.deposit] at hTransfer
 
-  let f := credit ∘ debit
-  let g := fun (a: Account) => a.id == src
-  let h := fun (a: Account) => a.id == dst
-
   have hResult : ledger.map f = result := by
     simpa [f, credit, Function.comp_def, updateBalance] using hTransfer.right
   rw [← hResult]
 
-  have hPredicateG : g ∘ f = g := by
-    funext x
-    simp [f, g, credit, debit, updateBalance]
-    split <;> split <;> rfl
-
-  have hPredicateH : h ∘ f = h := by
-    funext x
-    simp [f, h, credit, debit, updateBalance]
-    split <;> split <;> rfl
-
-  have hSrcId : srcAccount.id = src := by
-    simpa using List.find?_some hFindSrc
-
-  have hDstId : dstAccount.id = dst := by
-    simpa using List.find?_some hFindDst
+  have hIdPreserved : ∀ a : Account, (f a).id = a.id := by
+    intro a
+    simp only [f, Function.comp_apply, credit, debit, updateBalance_preserves_id]
 
   constructor
-  · refine ⟨⟨src, srcBal - amount⟩, ?_, ?_ ⟩
-    · rw [List.find?_map]
-      change Option.map f (ledger.find? (g ∘ f)) = some ⟨src, srcBal - amount⟩
-      simp [hPredicateG]
-      refine ⟨srcAccount, ?_, ?_⟩
-      · exact hFindSrc
-      · rw [<- hSrcBalance]
-        simp [f, credit, debit, updateBalance, hSrcId, hDistinct]
-    · rfl
-  · refine ⟨⟨dst, dstBal + amount⟩, ?_, ?_ ⟩
-    · rw [List.find?_map]
-      change Option.map f (ledger.find? (h ∘ f)) = some ⟨dst, dstBal + amount⟩
-      simp [hPredicateH]
-      refine ⟨dstAccount, ?_, ?_⟩
-      · exact hFindDst
-      · rw [<- hDstBalance]
-        simp [f, credit, debit, updateBalance, hDstId, Ne.symm hDistinct]
-    · rfl
+  · refine ⟨f srcAccount, ?_, ?_ ⟩
+    · exact find_account_after_map f hIdPreserved src ledger srcAccount hFindSrc
+    · simp [f, credit, debit, updateBalance, hSrcId, hDistinct, hSrcBalance]
+  · refine ⟨f dstAccount, ?_, ?_ ⟩
+    · exact find_account_after_map f hIdPreserved dst ledger dstAccount hFindDst
+    · simp [f, credit, debit, updateBalance, hDstId, Ne.symm hDistinct, hDstBalance]
 
 -- !benchmark @end proof def=prove_transfer_updates_both
 
