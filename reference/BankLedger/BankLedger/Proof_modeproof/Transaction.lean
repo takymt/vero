@@ -108,7 +108,13 @@ theorem disprove_withdraw_decreases : ¬ spec_withdraw_decreases canonical := by
 
 theorem prove_withdraw_insufficient : spec_withdraw_insufficient canonical := by
 -- !benchmark @start proof def=prove_withdraw_insufficient kind=prove target=spec_withdraw_insufficient
-  sorry
+  unfold spec_withdraw_insufficient
+  intro id amount ledger balance
+
+  simp [canonical, Bank.getBalance, Bank.withdraw]
+  intro account hFind hBalance hInsufficient
+
+  simp [hFind, hBalance, hInsufficient]
 -- !benchmark @end proof def=prove_withdraw_insufficient
 
 -- !benchmark @start proof_aux def=disprove_withdraw_insufficient
