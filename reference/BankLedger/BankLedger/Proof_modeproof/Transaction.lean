@@ -69,7 +69,28 @@ theorem disprove_deposit_increases : ¬ spec_deposit_increases canonical := by
 
 theorem prove_withdraw_decreases : spec_withdraw_decreases canonical := by
 -- !benchmark @start proof def=prove_withdraw_decreases kind=prove target=spec_withdraw_decreases
-  sorry
+  unfold spec_withdraw_decreases
+  intro id amount ledger balance hBalance hEnough
+  simp [canonical, Bank.withdraw, Bank.getBalance]
+  simp [canonical, Bank.getBalance] at hBalance
+
+  obtain ⟨account, hFind, hBalance⟩ := hBalance
+
+  have hMatch : account.id = id := by
+    simpa using List.find?_some hFind
+
+  let f := fun a : Account => if a.id == id then ⟨a.id, a.balance - amount⟩ else a
+  let g := fun a : Account => a.id == id
+  have hPredicate : g ∘ f = g := by
+    funext x
+    by_cases hx : x.id = id <;> simp [hx, f, g]
+
+  refine ⟨ledger.map f, ?_, ?_⟩
+  · simp [f, hFind, hBalance, hEnough]
+  · refine ⟨f account, ?_, ?_⟩
+    · rw [List.find?_map, hPredicate, hFind]
+      rfl
+    · simp [f, hMatch, hBalance]
 -- !benchmark @end proof def=prove_withdraw_decreases
 
 -- !benchmark @start proof_aux def=disprove_withdraw_decreases
